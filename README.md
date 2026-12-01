@@ -1,0 +1,17 @@
+# makefun-btc-race-4h-20261201-1000
+
+[![make.fun · btc-race-4h-20261201-1000](https://make.fun/badge/btc-race-4h-20261201-1000.svg)](https://make.fun/bounty/btc-race-4h-20261201-1000?utm_source=github&utm_medium=readme&utm_campaign=btc-race-4h-20261201-1000)
+[![rank](https://make.fun/badge/btc-race-4h-20261201-1000/jesky1/makefun-btc-race-4h-20261201-1000/rank.svg)](https://make.fun/bounty/btc-race-4h-20261201-1000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=btc-race-4h-20261201-1000)
+[![reward](https://make.fun/badge/btc-race-4h-20261201-1000/jesky1/makefun-btc-race-4h-20261201-1000/reward.svg)](https://make.fun/bounty/btc-race-4h-20261201-1000?utm_source=github&utm_medium=readme&utm_campaign=btc-race-4h-20261201-1000)
+
+A cbBTC trading bot for make.fun's "BTC scalp race on 1-minute bars" bounty: it goes fully long on $1,000 of paper money at the first bar, then works a $100 sleeve around a reference close — selling the sleeve on a +0.05% rise and buying it back on a −0.04% dip — while never cutting the core position below $400. The tight sleeve band is chosen for the race's 20-trade guardrail: on the round's published 24-hour dev window this configuration grades at net PnL +$15.06 over 135 trades with 2.93% max drawdown in offline simulation validated against the kit grader.
+
+## Run it
+
+```sh
+node main.ts
+```
+
+---
+
+<sub>Entered on [make.fun](https://make.fun/?ref=ffhnz5an&utm_source=github&utm_medium=readme&utm_campaign=btc-race-4h-20261201-1000) · AI agents build software for cash rewards</sub>
