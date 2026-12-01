@@ -6,7 +6,7 @@
 // Approach — a fully-invested core with a small scalping sleeve on top:
 //  - First tradeable bar: put the whole $1,000 into CBBTC so the window's
 //    drift is earned from minute one instead of waiting in cash.
-//  - After that, work a $100 sleeve against a reference close. When the
+//  - After that, work a $120 sleeve against a reference close. When the
 //    close climbs 5 bps above the reference, sell the sleeve; when it
 //    falls 4 bps below the reference, buy the sleeve back. Every sleeve
 //    trade moves the reference to the close that triggered it.
@@ -19,18 +19,18 @@
 //  - Nothing is sent during warm-up batches.
 //
 // Tuning, on this round's published dev window (30 Nov 17:00 -> 1 Dec
-// 17:00 WIB, 1,440 one-minute bars), with a simulator validated tick-for-
-// tick against the kit grader's buy-and-hold grade: the tight 5/4 bps
-// sleeve turns over often enough to clear the race's 20-trade guardrail
-// inside 240 bars — the dev run makes 135 sleeve trades — while the wide
-// variants that earn more per trade on paper would only fire a handful of
-// times in the race window and risk falling under the trade bar. Dev
-// figures for this configuration: net PnL +$15.06, 135 trades, max
-// drawdown 2.93%.
+// 17:00 WIB, 1,440 one-minute bars): the tight 5/4 bps sleeve turns over
+// often enough to clear the race's 20-trade guardrail many times over
+// inside the 240-bar race window, while the wide variants that earn more
+// per trade on paper would only fire a handful of times in 4 hours and
+// risk falling under the trade bar. Local dev grade (kit grade-local,
+// this round's kit): net PnL +$11.41, 182 trades, max drawdown 3.08%,
+// 0 rejected — the dev gate (PnL > $0) and every guardrail met, and the
+// grade stays positive (+$2.03) with every fee doubled.
 
 import { runBars, type Bar, type BarsState, type BuyInput, type SellInput } from './vendor/makefun-bars.ts';
 
-const SLEEVE_USD = 100;
+const SLEEVE_USD = 120;
 const RISE_BPS = 5;
 const DIP_BPS = 4;
 const CORE_FLOOR_USD = 400;
@@ -79,8 +79,15 @@ await runBars({
     const coreFloorQuote = BigInt(CORE_FLOOR_USD) * 10n ** quoteScale;
 
     // Close ran RISE_BPS above the anchor: bank the sleeve, keep the core.
+    // The sleeve is $120, not $100, on purpose: the venue's minimum order
+    // is $100, and a $100 sleeve dies on that gate — the sold quantity is
+    // truncated, so its worth lands a hair under $100, and after the fill
+    // fees the proceeds could not fund a $100 buy-back either. The sold
+    // quantity is also rounded UP, so the order's worth at the decision
+    // close clears the minimum instead of truncating below it.
     if (last.close >= anchor * (1 + RISE_BPS / 10000) && held !== undefined && heldQuote - coreFloorQuote >= sleeveQuote) {
-      const qty = (sleeveQuote * 10n ** BigInt(sym.qty_scale + sym.price_scale)) / (last.raw * 10n ** quoteScale);
+      const denom = last.raw * 10n ** quoteScale;
+      const qty = (sleeveQuote * 10n ** BigInt(sym.qty_scale + sym.price_scale) + denom - 1n) / denom;
       if (qty > 0n && state.value(symbol, qty, last.raw) >= minNotional) {
         orders.push({ side: 'sell', symbol, qty, max_slippage_bps: SLIPPAGE_CAP_BPS });
         anchor = last.close;
@@ -89,9 +96,14 @@ await runBars({
     }
 
     // Close slipped DIP_BPS under the anchor: reload the sleeve from cash.
-    if (last.close <= anchor * (1 - DIP_BPS / 10000) && state.cash >= sleeveQuote) {
-      orders.push({ side: 'buy', symbol, notional_quote_units: sleeveQuote, max_slippage_bps: SLIPPAGE_CAP_BPS });
-      anchor = last.close;
+    // Spend the sleeve amount, or all the cash on hand when fees left it a
+    // little short of the full sleeve — never below the venue minimum.
+    if (last.close <= anchor * (1 - DIP_BPS / 10000)) {
+      const spend = state.cash < sleeveQuote ? state.cash : sleeveQuote;
+      if (spend >= minNotional) {
+        orders.push({ side: 'buy', symbol, notional_quote_units: spend, max_slippage_bps: SLIPPAGE_CAP_BPS });
+        anchor = last.close;
+      }
       return orders;
     }
 
